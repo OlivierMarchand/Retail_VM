@@ -118,6 +118,164 @@ const els = {
 
 const ctx = els.stageCanvas.getContext("2d");
 
+// Reusable offscreen canvas holding the clean composited scene for the magnifying loupe
+const loupeSnapshotCanvas = document.createElement("canvas");
+const loupeSnapshotCtx = loupeSnapshotCanvas.getContext("2d");
+
+function drawPrecisionLoupe(targetCtx, sourceCanvas, quad, cornerIndex, w, h, scaleFactor) {
+  const cornerLabels = ["HG", "HD", "BD", "BG"];
+  const zoom = 3.5;
+  const pt = quad[cornerIndex];
+  const radius = Math.round(Math.max(66, Math.min(115, 86 * scaleFactor)));
+  const margin = 16 * scaleFactor;
+  const offsetDist = radius + 34 * scaleFactor;
+
+  // Smart positioning: prefer opposite/open side away from the corner, clamp cleanly inside canvas
+  let lx = pt.x + (cornerIndex === 0 || cornerIndex === 3 ? offsetDist : -offsetDist);
+  let ly = pt.y + (cornerIndex === 0 || cornerIndex === 1 ? -offsetDist * 0.45 : offsetDist * 0.45);
+
+  if (lx + radius + margin > w) lx = pt.x - offsetDist;
+  if (lx - radius - margin < 0) lx = pt.x + offsetDist;
+  if (ly - radius - margin < 0) ly = pt.y + offsetDist * 0.85;
+  if (ly + radius + margin > h) ly = pt.y - offsetDist * 0.85;
+
+  lx = Math.max(radius + margin, Math.min(w - radius - margin, lx));
+  ly = Math.max(radius + margin, Math.min(h - radius - margin, ly));
+
+  // Source rectangle in native pixels centered on exact corner point
+  const srcHalf = radius / zoom;
+  const sx = pt.x - srcHalf;
+  const sy = pt.y - srcHalf;
+  const sSize = srcHalf * 2;
+
+  // Draw connector hairline from corner to loupe edge
+  const dx = lx - pt.x;
+  const dy = ly - pt.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  if (dist > radius + 14 * scaleFactor) {
+    targetCtx.save();
+    targetCtx.beginPath();
+    targetCtx.moveTo(pt.x + (dx / dist) * (12 * scaleFactor), pt.y + (dy / dist) * (12 * scaleFactor));
+    targetCtx.lineTo(lx - (dx / dist) * radius, ly - (dy / dist) * radius);
+    targetCtx.strokeStyle = "rgba(255, 255, 255, 0.85)";
+    targetCtx.lineWidth = 2.6 * scaleFactor;
+    targetCtx.stroke();
+    targetCtx.strokeStyle = "rgba(143, 29, 56, 0.8)";
+    targetCtx.lineWidth = 1.2 * scaleFactor;
+    targetCtx.stroke();
+    targetCtx.restore();
+  }
+
+  // Drop shadow behind loupe ring
+  targetCtx.save();
+  targetCtx.shadowColor = "rgba(0, 0, 0, 0.28)";
+  targetCtx.shadowBlur = 18 * scaleFactor;
+  targetCtx.shadowOffsetY = 6 * scaleFactor;
+  targetCtx.beginPath();
+  targetCtx.arc(lx, ly, radius, 0, Math.PI * 2);
+  targetCtx.fillStyle = "#161616";
+  targetCtx.fill();
+  targetCtx.restore();
+
+  // Magnified content inside clipped circle
+  targetCtx.save();
+  targetCtx.beginPath();
+  targetCtx.arc(lx, ly, radius, 0, Math.PI * 2);
+  targetCtx.clip();
+
+  // Subtle neutral backdrop if corner is close to image border
+  targetCtx.fillStyle = "#222224";
+  targetCtx.fillRect(lx - radius, ly - radius, radius * 2, radius * 2);
+
+  // Draw magnified clean scene + warped visual (handle/badge do not obscure corner pixel)
+  targetCtx.imageSmoothingEnabled = true;
+  targetCtx.imageSmoothingQuality = "high";
+  targetCtx.drawImage(sourceCanvas, sx, sy, sSize, sSize, lx - radius, ly - radius, radius * 2, radius * 2);
+
+  // Draw the two converging quad edges meeting at the center of the loupe
+  const prevPt = quad[(cornerIndex + 3) % 4];
+  const nextPt = quad[(cornerIndex + 1) % 4];
+  const toLoupe = (p) => ({
+    x: lx + (p.x - pt.x) * zoom,
+    y: ly + (p.y - pt.y) * zoom,
+  });
+  const lpPrev = toLoupe(prevPt);
+  const lpNext = toLoupe(nextPt);
+
+  targetCtx.beginPath();
+  targetCtx.moveTo(lpPrev.x, lpPrev.y);
+  targetCtx.lineTo(lx, ly);
+  targetCtx.lineTo(lpNext.x, lpNext.y);
+  targetCtx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+  targetCtx.lineWidth = 3.0;
+  targetCtx.stroke();
+  targetCtx.strokeStyle = "#8f1d38";
+  targetCtx.lineWidth = 1.6;
+  targetCtx.stroke();
+
+  // Precision crosshair with open center gap around the exact corner pixel
+  const gap = 5 * scaleFactor;
+  const arm = 18 * scaleFactor;
+  targetCtx.beginPath();
+  targetCtx.moveTo(lx - arm, ly);
+  targetCtx.lineTo(lx - gap, ly);
+  targetCtx.moveTo(lx + gap, ly);
+  targetCtx.lineTo(lx + arm, ly);
+  targetCtx.moveTo(lx, ly - arm);
+  targetCtx.lineTo(lx, ly - gap);
+  targetCtx.moveTo(lx, ly + gap);
+  targetCtx.lineTo(lx, ly + arm);
+  targetCtx.strokeStyle = "rgba(255, 255, 255, 0.9)";
+  targetCtx.lineWidth = 2.8;
+  targetCtx.stroke();
+  targetCtx.strokeStyle = "#161616";
+  targetCtx.lineWidth = 1.2;
+  targetCtx.stroke();
+
+  // Exact center dot
+  targetCtx.beginPath();
+  targetCtx.arc(lx, ly, 1.8, 0, Math.PI * 2);
+  targetCtx.fillStyle = "#8f1d38";
+  targetCtx.fill();
+
+  // Bottom dark pill label inside the loupe
+  const labelText = `${cornerLabels[cornerIndex]} · ×3.5`;
+  const fontSize = Math.round(10.5 * scaleFactor);
+  targetCtx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+  const tw = targetCtx.measureText(labelText).width;
+  const pw = tw + 14 * scaleFactor;
+  const ph = fontSize + 8 * scaleFactor;
+  const px = lx - pw * 0.5;
+  const py = ly + radius - ph - 10 * scaleFactor;
+
+  targetCtx.fillStyle = "rgba(17, 17, 17, 0.82)";
+  targetCtx.beginPath();
+  targetCtx.roundRect(px, py, pw, ph, ph * 0.5);
+  targetCtx.fill();
+
+  targetCtx.fillStyle = "#ffffff";
+  targetCtx.textAlign = "center";
+  targetCtx.textBaseline = "middle";
+  targetCtx.fillText(labelText, lx, py + ph * 0.5 + 0.5);
+
+  targetCtx.restore();
+
+  // Crisp outer rings
+  targetCtx.save();
+  targetCtx.beginPath();
+  targetCtx.arc(lx, ly, radius, 0, Math.PI * 2);
+  targetCtx.strokeStyle = "#ffffff";
+  targetCtx.lineWidth = 4 * scaleFactor;
+  targetCtx.stroke();
+
+  targetCtx.beginPath();
+  targetCtx.arc(lx, ly, radius + 2 * scaleFactor, 0, Math.PI * 2);
+  targetCtx.strokeStyle = "#8f1d38";
+  targetCtx.lineWidth = 1.4 * scaleFactor;
+  targetCtx.stroke();
+  targetCtx.restore();
+}
+
 function getActiveScene() {
   return state.scenes.find((s) => s.id === state.activeSceneId) || state.scenes[0];
 }
@@ -189,6 +347,18 @@ function renderStage(targetCtx, scene, { showOverlays = true } = {}) {
 
   if (!showOverlays) return;
 
+  // Capture clean composited frame before drawing overlays when loupe is active
+  const loupeTarget =
+    state.editCorners ? (state.draggingCorner || state.hoveredCorner) : null;
+  if (loupeTarget) {
+    if (loupeSnapshotCanvas.width !== w || loupeSnapshotCanvas.height !== h) {
+      loupeSnapshotCanvas.width = w;
+      loupeSnapshotCanvas.height = h;
+    }
+    loupeSnapshotCtx.clearRect(0, 0, w, h);
+    loupeSnapshotCtx.drawImage(canvas, 0, 0);
+  }
+
   // Draw crisp zone overlays & numbered badges
   const scaleFactor = Math.max(0.7, Math.min(2.2, w / 1200));
   const strokeW = 2.0 * scaleFactor;
@@ -229,15 +399,26 @@ function renderStage(targetCtx, scene, { showOverlays = true } = {}) {
     targetCtx.stroke();
     targetCtx.restore();
 
-    // Numbered badge near top-left corner inside the quad
-    const diagX = quad[2].x - quad[0].x;
-    const diagY = quad[2].y - quad[0].y;
-    const diagLen = Math.hypot(diagX, diagY) || 1;
-    const inset = Math.min(badgeRadius * 1.55, diagLen * 0.28);
-    const bx = quad[0].x + (diagX / diagLen) * inset;
-    const by = quad[0].y + (diagY / diagLen) * inset;
+    // Numbered badge: move gently to centroid while editing 4 corners so HG handle is never obstructed
+    let bx;
+    let by;
+    const isEditingActive = isActive && state.editCorners;
+    if (isEditingActive) {
+      bx = (quad[0].x + quad[1].x + quad[2].x + quad[3].x) * 0.25;
+      by = (quad[0].y + quad[1].y + quad[2].y + quad[3].y) * 0.25;
+    } else {
+      const diagX = quad[2].x - quad[0].x;
+      const diagY = quad[2].y - quad[0].y;
+      const diagLen = Math.hypot(diagX, diagY) || 1;
+      const inset = Math.min(badgeRadius * 1.55, diagLen * 0.28);
+      bx = quad[0].x + (diagX / diagLen) * inset;
+      by = quad[0].y + (diagY / diagLen) * inset;
+    }
 
     targetCtx.save();
+    if (isEditingActive) {
+      targetCtx.globalAlpha = 0.5;
+    }
     targetCtx.beginPath();
     targetCtx.arc(bx, by, badgeRadius, 0, Math.PI * 2);
     targetCtx.fillStyle = isActive ? "#8f1d38" : "rgba(28, 28, 30, 0.88)";
@@ -254,7 +435,7 @@ function renderStage(targetCtx, scene, { showOverlays = true } = {}) {
     targetCtx.restore();
 
     // Draggable 4-corner handles when editing active zone
-    if (isActive && state.editCorners) {
+    if (isEditingActive) {
       const handleRadius = 8.5 * scaleFactor;
       const cornerLabels = ["HG", "HD", "BD", "BG"];
       for (let c = 0; c < 4; c++) {
@@ -283,15 +464,53 @@ function renderStage(targetCtx, scene, { showOverlays = true } = {}) {
         targetCtx.fillStyle = isDragging ? "#ffffff" : "#8f1d38";
         targetCtx.fill();
 
-        // Subtle label
-        targetCtx.font = `600 ${Math.round(9.5 * scaleFactor)}px -apple-system, sans-serif`;
-        targetCtx.fillStyle = "rgba(17, 17, 17, 0.85)";
-        targetCtx.textAlign = c === 0 || c === 3 ? "right" : "left";
-        const offsetX = (c === 0 || c === 3 ? -1 : 1) * (handleRadius + 5 * scaleFactor);
-        const offsetY = (c === 0 || c === 1 ? -1 : 1) * (handleRadius * 0.4);
-        targetCtx.fillText(cornerLabels[c], pt.x + offsetX, pt.y + offsetY);
+        // Readable pill label next to handle
+        const fontSize = Math.round(9.5 * scaleFactor);
+        targetCtx.font = `600 ${fontSize}px -apple-system, BlinkMacSystemFont, "Inter", sans-serif`;
+        const lbl = cornerLabels[c];
+        const lw = targetCtx.measureText(lbl).width;
+        const pw = lw + 8 * scaleFactor;
+        const ph = fontSize + 5 * scaleFactor;
+        const isLeft = c === 0 || c === 3;
+        const isTop = c === 0 || c === 1;
+        const px = isLeft
+          ? pt.x - handleRadius - 6 * scaleFactor - pw
+          : pt.x + handleRadius + 6 * scaleFactor;
+        const py = isTop
+          ? pt.y - ph * 0.5 - 2 * scaleFactor
+          : pt.y - ph * 0.5 + 2 * scaleFactor;
+
+        targetCtx.fillStyle = "rgba(255, 255, 255, 0.9)";
+        targetCtx.beginPath();
+        targetCtx.roundRect(px, py, pw, ph, 3 * scaleFactor);
+        targetCtx.fill();
+        targetCtx.strokeStyle = "rgba(17, 17, 17, 0.14)";
+        targetCtx.lineWidth = 1;
+        targetCtx.stroke();
+
+        targetCtx.fillStyle = "#161616";
+        targetCtx.textAlign = "center";
+        targetCtx.textBaseline = "middle";
+        targetCtx.fillText(lbl, px + pw * 0.5, py + ph * 0.5 + 0.5);
         targetCtx.restore();
       }
+    }
+  }
+
+  // Render magnifying loupe on top of everything when hovering/dragging a corner
+  if (loupeTarget) {
+    const targetZone = scene.zones[loupeTarget.zoneIndex];
+    if (targetZone) {
+      const targetQuad = toPixelQuad(targetZone.corners, w, h);
+      drawPrecisionLoupe(
+        targetCtx,
+        loupeSnapshotCanvas,
+        targetQuad,
+        loupeTarget.cornerIndex,
+        w,
+        h,
+        scaleFactor
+      );
     }
   }
 }
