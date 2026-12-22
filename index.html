@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Votre prochaine campagne, en boutique.</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-titles">
+        <h1>Votre prochaine campagne, en boutique.</h1>
+        <p>Sélectionnez une zone, importez un visuel, ajustez son rendu.</p>
+      </div>
+      <div class="header-actions">
+        <button id="importStoreBtn" class="btn-ghost" type="button" title="Importer votre propre photo de boutique">
+          + Importer un magasin
+        </button>
+        <input id="importStoreInput" type="file" accept="image/*" hidden />
+        <span id="activeSceneBadge" class="scene-pill">BOUTIQUE · FAÇADE</span>
+      </div>
+    </header>
+
+    <section class="scene-strip" id="sceneStrip" aria-label="Sélection du magasin"></section>
+
+    <main class="workspace">
+      <section class="stage-card">
+        <div class="stage-viewport" id="stageViewport">
+          <canvas id="stageCanvas" aria-label="Aperçu de la boutique"></canvas>
+          <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+            <div class="drop-overlay-inner">
+              <span>Déposez votre visuel ici</span>
+              <small id="dropOverlayTarget">Zone sélectionnée</small>
+            </div>
+          </div>
+          <div class="loading-overlay" id="loadingOverlay" aria-hidden="true">
+            <div class="spinner"></div>
+            <span>Chargement du décor…</span>
+          </div>
+        </div>
+
+        <div class="stage-toolbar">
+          <label class="checkbox-label">
+            <input type="checkbox" id="showZonesToggle" checked />
+            <span>Afficher les zones</span>
+          </label>
+          <div class="stage-meta" id="stageMeta">Contours lissés · 5 zones · Export — × — px</div>
+        </div>
+
+        <p class="stage-footnote">
+          Photo de référence fournie. La perspective est appliquée automatiquement ; la lumière est un effet réglable. Les reflets dans le décor ne sont pas recalculés.
+        </p>
+      </section>
+
+      <aside class="inspector-card" aria-label="Réglages de l'emplacement">
+        <div class="inspector-section">
+          <div class="inspector-label-row">
+            <span class="inspector-label">Emplacement</span>
+            <button id="removeZoneBtn" class="btn-link-danger" type="button" hidden>Supprimer</button>
+          </div>
+          <div class="slot-buttons" id="slotButtons"></div>
+        </div>
+
+        <div class="inspector-zone-header">
+          <h2 id="zoneTitle">01 — Totem extérieur</h2>
+          <p id="zoneSubtitle">Format vertical · cadrage ajustable</p>
+        </div>
+
+        <div class="inspector-corner-controls">
+          <button id="editCornersBtn" class="btn-secondary btn-full" type="button">
+            Ajuster les 4 coins de la zone
+          </button>
+          <button id="resetCornersBtn" class="btn-ghost btn-full btn-sm" type="button" hidden>
+            Réinitialiser les coins
+          </button>
+        </div>
+
+        <div class="inspector-section inspector-upload">
+          <span class="field-label">Visuel de campagne</span>
+          <div class="file-picker-row">
+            <label for="visualFileInput" class="file-picker-btn">Choisir un fichier</label>
+            <span id="fileNameLabel" class="file-name-label">Aucun fichier choisi</span>
+            <input id="visualFileInput" type="file" accept="image/*" hidden />
+          </div>
+          <p id="visualStatusLabel" class="visual-status">Visuel original de la boutique</p>
+          <div class="two-col-actions">
+            <button id="demoVisualBtn" class="btn-secondary" type="button">Essayer un visuel démo</button>
+            <button id="removeVisualBtn" class="btn-secondary" type="button" disabled>Retirer</button>
+          </div>
+        </div>
+
+        <div class="inspector-sliders">
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="zoomSlider">Zoom</label>
+              <span id="zoomValue">100 %</span>
+            </div>
+            <input id="zoomSlider" type="range" min="50" max="250" step="1" value="100" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="panXSlider">Cadrage horizontal</label>
+              <span id="panXValue">0</span>
+            </div>
+            <input id="panXSlider" type="range" min="-100" max="100" step="1" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="panYSlider">Cadrage vertical</label>
+              <span id="panYValue">0</span>
+            </div>
+            <input id="panYSlider" type="range" min="-100" max="100" step="1" value="0" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-header">
+              <label for="brightnessSlider">Luminosité</label>
+              <span id="brightnessValue">100 %</span>
+            </div>
+            <input id="brightnessSlider" type="range" min="40" max="160" step="1" value="100" />
+          </div>
+        </div>
+
+        <div class="inspector-section inspector-select-group">
+          <label for="supportModeSelect" class="field-label">Rendu du support</label>
+          <div class="select-wrapper">
+            <select id="supportModeSelect">
+              <option value="neutral">Neutre</option>
+              <option value="lightbox">Caisson lumineux</option>
+              <option value="matte">Papier mat</option>
+              <option value="led">Écran LED</option>
+              <option value="glass">Vitrine / Verre</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="inspector-footer">
+          <button id="exportBtn" class="btn-primary btn-full" type="button">
+            Exporter la composition PNG
+          </button>
+          <p id="footerSummary" class="footer-summary">Boutique · façade — 5 emplacements.</p>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
