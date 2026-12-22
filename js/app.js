@@ -1,5 +1,6 @@
 import { SCENES, DEMO_VISUALS } from "./scenes.js";
 import { warpImageToQuad, isPointInQuad } from "./perspective.js";
+import { generateCampaignPDF } from "./pdf-export.js";
 
 // Clone helper for corner arrays
 const cloneCorners = (corners) => corners.map((c) => ({ x: c.x, y: c.y }));
@@ -101,7 +102,18 @@ const els = {
   brightnessValue: document.getElementById("brightnessValue"),
   supportModeSelect: document.getElementById("supportModeSelect"),
   exportBtn: document.getElementById("exportBtn"),
+  exportPdfBtn: document.getElementById("exportPdfBtn"),
   footerSummary: document.getElementById("footerSummary"),
+  pdfModal: document.getElementById("pdfModal"),
+  closePdfModalBtn: document.getElementById("closePdfModalBtn"),
+  cancelPdfExportBtn: document.getElementById("cancelPdfExportBtn"),
+  confirmPdfExportBtn: document.getElementById("confirmPdfExportBtn"),
+  pdfTitleInput: document.getElementById("pdfTitleInput"),
+  pdfSubtitleInput: document.getElementById("pdfSubtitleInput"),
+  pdfSceneList: document.getElementById("pdfSceneList"),
+  pdfIncludeCover: document.getElementById("pdfIncludeCover"),
+  pdfIncludeMarkers: document.getElementById("pdfIncludeMarkers"),
+  pdfErrorMsg: document.getElementById("pdfErrorMsg"),
 };
 
 const ctx = els.stageCanvas.getContext("2d");
@@ -726,6 +738,120 @@ els.supportModeSelect.addEventListener("change", (e) => {
 });
 
 els.exportBtn.addEventListener("click", exportCompositionPNG);
+
+// PDF Export Modal logic
+function openPdfModal() {
+  els.pdfErrorMsg.hidden = true;
+  els.pdfErrorMsg.textContent = "";
+  els.pdfSceneList.innerHTML = "";
+
+  const anyHasVisuals = state.scenes.some((s) => s.zones.some((z) => Boolean(z.image)));
+
+  state.scenes.forEach((scene) => {
+    const applied = scene.zones.filter((z) => Boolean(z.image)).length;
+    const isChecked = anyHasVisuals ? applied > 0 : true;
+
+    const row = document.createElement("label");
+    row.className = "pdf-scene-row";
+    row.innerHTML = `
+      <span class="pdf-scene-row-left">
+        <input type="checkbox" data-scene-id="${scene.id}" ${isChecked ? "checked" : ""} />
+        <span>${scene.name}</span>
+      </span>
+      <span class="pdf-scene-pill ${applied > 0 ? "has-visuals" : ""}">
+        ${applied} / ${scene.zones.length} visuel${scene.zones.length > 1 ? "s" : ""}
+      </span>
+    `;
+    els.pdfSceneList.appendChild(row);
+  });
+
+  els.pdfModal.hidden = false;
+  els.pdfTitleInput.focus();
+}
+
+function closePdfModal() {
+  els.pdfModal.hidden = true;
+}
+
+async function handleConfirmPdfExport() {
+  const checkedIds = Array.from(
+    els.pdfSceneList.querySelectorAll('input[type="checkbox"]:checked')
+  ).map((input) => input.getAttribute("data-scene-id"));
+
+  const selectedScenes = state.scenes.filter((s) => checkedIds.includes(s.id));
+  if (selectedScenes.length === 0) {
+    els.pdfErrorMsg.textContent = "Sélectionnez au moins un décor à inclure dans le dossier PDF.";
+    els.pdfErrorMsg.hidden = false;
+    return;
+  }
+
+  els.pdfErrorMsg.hidden = true;
+  els.confirmPdfExportBtn.disabled = true;
+  const originalLabel = els.confirmPdfExportBtn.textContent;
+  els.confirmPdfExportBtn.textContent = "Génération du PDF…";
+
+  try {
+    // Ensure all selected scene base photos are loaded
+    for (const scene of selectedScenes) {
+      if (!scene.image) {
+        scene.image = await loadImage(scene.imageSrc);
+      }
+    }
+
+    const title = els.pdfTitleInput.value.trim() || "Campagne Boutique";
+    const subtitle = els.pdfSubtitleInput.value.trim();
+    const pdfBlob = await generateCampaignPDF({
+      title,
+      subtitle,
+      scenes: selectedScenes,
+      includeCover: els.pdfIncludeCover.checked,
+      includeZoneMarkers: els.pdfIncludeMarkers.checked,
+      renderSceneFn: renderStage,
+    });
+
+    const url = URL.createObjectURL(pdfBlob);
+    const a = document.createElement("a");
+    const slug =
+      title
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "") || "campagne-boutique";
+    a.href = url;
+    a.download = `dossier-${slug}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    closePdfModal();
+  } catch (err) {
+    console.error(err);
+    els.pdfErrorMsg.textContent = err.message || "Erreur lors de la génération du PDF.";
+    els.pdfErrorMsg.hidden = false;
+  } finally {
+    els.confirmPdfExportBtn.disabled = false;
+    els.confirmPdfExportBtn.textContent = originalLabel;
+  }
+}
+
+els.exportPdfBtn.addEventListener("click", openPdfModal);
+els.closePdfModalBtn.addEventListener("click", closePdfModal);
+els.cancelPdfExportBtn.addEventListener("click", closePdfModal);
+els.confirmPdfExportBtn.addEventListener("click", handleConfirmPdfExport);
+
+els.pdfModal.addEventListener("click", (e) => {
+  if (e.target === els.pdfModal) {
+    closePdfModal();
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !els.pdfModal.hidden) {
+    closePdfModal();
+  }
+});
 
 // Pointer interactions on canvas
 els.stageCanvas.addEventListener("pointerdown", (e) => {

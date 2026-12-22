@@ -141,10 +141,60 @@
           <button id="exportBtn" class="btn-primary btn-full" type="button">
             Exporter la composition PNG
           </button>
+          <button id="exportPdfBtn" class="btn-secondary btn-full" type="button">
+            Exporter le dossier PDF (C-level)
+          </button>
           <p id="footerSummary" class="footer-summary">Boutique · façade — 5 emplacements.</p>
         </div>
       </aside>
     </main>
+  </div>
+
+  <div id="pdfModal" class="modal-backdrop" hidden role="dialog" aria-modal="true" aria-labelledby="pdfModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2 id="pdfModalTitle">Exporter le dossier PDF</h2>
+          <p>Générez une présentation 16:9 prête à partager au comité de direction.</p>
+        </div>
+        <button id="closePdfModalBtn" class="modal-close" type="button" aria-label="Fermer">&times;</button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-field">
+          <label for="pdfTitleInput">Titre de la présentation</label>
+          <input id="pdfTitleInput" type="text" value="Campagne Boutique" placeholder="ex. Campagne Boutique" />
+        </div>
+
+        <div class="modal-field">
+          <label for="pdfSubtitleInput">Sous-titre / Saison (optionnel)</label>
+          <input id="pdfSubtitleInput" type="text" placeholder="ex. Collection Printemps–Été · Validation Direction" />
+        </div>
+
+        <div class="modal-field">
+          <span class="modal-section-label">Décors à inclure</span>
+          <div id="pdfSceneList" class="pdf-scene-list"></div>
+        </div>
+
+        <div class="modal-options">
+          <label class="checkbox-label">
+            <input type="checkbox" id="pdfIncludeCover" checked />
+            <span>Inclure une page de garde</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="pdfIncludeMarkers" />
+            <span>Afficher les repères numérotés sur les visuels</span>
+          </label>
+        </div>
+
+        <p id="pdfErrorMsg" class="modal-error" hidden></p>
+      </div>
+
+      <div class="modal-footer">
+        <button id="cancelPdfExportBtn" class="btn-secondary" type="button">Annuler</button>
+        <button id="confirmPdfExportBtn" class="btn-primary" type="button">Télécharger le PDF</button>
+      </div>
+    </div>
   </div>
 
   <script type="module" src="js/app.js"></script>
